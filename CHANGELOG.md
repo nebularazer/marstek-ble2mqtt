@@ -5,15 +5,9 @@ Commitizen.
 
 ## v2027.1.1 (2027-01-01)
 
-### Feat
-
-- link PRs in release notes
-- aggregate PR release notes
-
 ### Fix
 
 - **jupiter**: correct pack current, discharge state and MOSFET temperature (#10)
-- clean up telemetry output and stabilize runtime
 
 ### Details
 
