@@ -155,7 +155,7 @@ marstek/pv
 Example `marstek/battery` payload:
 
 ```json
-{"charge_current_limit_a":10.0,"current_a":11.3,"design_capacity_wh":2560.0,"discharge_current_limit_a":50.0,"power_w":609.861,"soc_percent":98.0,"soh_percent":97.0,"state":"discharging","ts":"2026-05-27T08:57:34.816750+00:00","voltage_limit_v":58.1,"voltage_v":53.97}
+{"charge_current_limit_a":10.0,"current_a":-5.8,"design_capacity_wh":2560.0,"discharge_current_limit_a":50.0,"power_w":-313.026,"soc_percent":98.0,"soh_percent":97.0,"state":"charging","ts":"2026-05-27T08:57:34.816750+00:00","voltage_limit_v":58.1,"voltage_v":53.97}
 ```
 
 Example `marstek/pv` payload:
@@ -190,8 +190,9 @@ Available groups:
   warning, and temperature.
 - `inverter`: inverter/grid-side voltage, current, frequency, send-to-grid
   power-like value, power factor raw, inverter state, and inverter temperature.
-- `temperatures`: inverter, MPPT, MOSFET, cell average, environment, and tail
-  MOSFET temperatures.
+- `temperatures`: inverter, MPPT, cell average, environment, and MOSFET
+  (`tail_mosfet_c`). The legacy `mosfet_c` field mirrors the unconfirmed BMS
+  temperature word, which can stay at 25 °C on some firmware.
 - `cells`: 16 cell voltages, min/max/average/delta, and 4 pack temperature
   sensor words.
 - `diagnostics`: known scalar inverter/MPPT/BMS state, error, warning, and flag
@@ -205,15 +206,20 @@ value for send-to-grid behavior. These values can differ because they are
 measured at different points and may include conversion loss, inverter
 self-consumption, timing differences, and different voltage measurements.
 
-`battery.state` describes battery power direction. For this device, battery
-charging is expected from the PV strings, not from the grid.
+For Jupiter/HMM, negative `battery.current_a` and `battery.power_w` mean
+charging and positive values mean discharging. `battery.state` reports
+`idle` within ±10 W. The raw BMS current uses the opposite sign.
+
+Earlier Jupiter/HMM decoders read the BMS version as current. Historical
+current, calculated power and state from those versions are unreliable.
+For example, BMS version 113 produced a constant 11.3 A.
 
 `run --stdout` prints one compact JSON object per sample. Telemetry groups are
 nested under the same group names used for MQTT topics, with frame metadata kept
 in a top-level `frame` object when present:
 
 ```json
-{"battery":{"power_w":609.861,"soc_percent":98.0,"state":"discharging","voltage_v":53.97},"frame":{"checksum_valid":true,"command":"0x14","length_valid":true},"pv":{"pv1_power_w":272.9,"pv1_voltage_v":27.7,"total_power_w":1017.6},"ts":"2026-05-27T08:57:34.816750+00:00"}
+{"battery":{"power_w":-313.026,"soc_percent":98.0,"state":"charging","voltage_v":53.97},"frame":{"checksum_valid":true,"command":"0x14","length_valid":true},"pv":{"pv1_power_w":272.9,"pv1_voltage_v":27.7,"total_power_w":1017.6},"ts":"2026-05-27T08:57:34.816750+00:00"}
 ```
 
 Operational logs are JSON Lines on stdout. MQTT telemetry is not duplicated in

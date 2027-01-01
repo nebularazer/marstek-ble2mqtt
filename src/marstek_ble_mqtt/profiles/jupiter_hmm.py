@@ -152,7 +152,7 @@ def _decode_venus_bms_reference(payload: bytes) -> dict[str, Any]:
 
 
 def _decode_hmm_bms_experimental(payload: bytes) -> dict[str, Any] | None:
-    if len(payload) < 156:
+    if len(payload) < 166:
         return None
 
     cell_voltages = [_u16(payload, 122 + index * 2) / 1000.0 for index in range(16)]
@@ -160,11 +160,15 @@ def _decode_hmm_bms_experimental(payload: bytes) -> dict[str, Any] | None:
     if len(plausible_cells) < 12:
         return None
 
-    battery_voltage_v = _u16(payload, 102) / 100.0
-    battery_current_a = _i16(payload, 100) / 10.0
     pv_strings = [_decode_hmm_mppt_pv(payload, 40 + index * 6) for index in range(4)]
     cell_temperatures_c = [_i16(payload, 154 + index * 2) for index in range(4)]
     raw_field_values = _decode_raw_field_values(payload)
+    bms = raw_field_values["bms"]
+    battery_voltage_v = bms["b_vol"] / 100.0
+    # Jupiter reports positive deciamps into the pack. Our normalized
+    # current and DC power are positive when the pack supplies the inverter.
+    battery_current_a = -bms["b_cur"] / 10.0
+    battery_temp_c = bms["b_temp"] / 10.0
     return {
         "inverter": {
             "state_word": _u16(payload, 0),
@@ -194,8 +198,8 @@ def _decode_hmm_bms_experimental(payload: bytes) -> dict[str, Any] | None:
         "design_capacity_wh": float(_u16(payload, 98)),
         "battery_current_a": battery_current_a,
         "battery_voltage_v": battery_voltage_v,
-        "battery_temp_c_unconfirmed": _temperature_from_int16_word(payload, 104),
-        "mosfet_temp_c": _u16(payload, 106) / 10.0,
+        "battery_temp_c_unconfirmed": battery_temp_c,
+        "mosfet_temp_c": battery_temp_c,  # Legacy alias for word 106. See tail_mosfet_temp_c.
         "bms_error": _u16(payload, 108),
         "bms_warning": _u16(payload, 110),
         "bms_error2": _u16(payload, 112),
@@ -363,9 +367,10 @@ def _decode_raw_field_values(payload: bytes) -> dict[str, Any]:
             "soc": _u16(payload, 94),
             "soh": _u16(payload, 96),
             "b_cap": _u16(payload, 98),
-            "b_cur": _i16(payload, 100),
+            "bms_version": _u16(payload, 100),
             "b_vol": _u16(payload, 102),
-            "b_temp": _i16(payload, 104),
+            "b_cur": _i16(payload, 104),
+            "b_temp": _i16(payload, 106),
             "b_err": _u16(payload, 108),
             "b_war": _u16(payload, 110),
             "b_err2": _u16(payload, 112),

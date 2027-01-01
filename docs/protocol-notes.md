@@ -155,10 +155,10 @@ payload[92:94]   discharge current limit / 10 = 50.0 A
 payload[94:96]   SOC = 46 %
 payload[96:98]   SOH = 97 %
 payload[98:100]  design capacity = 2560 Wh
-payload[100:102] battery current / 10 = 11.3 A
+payload[100:102] BMS version = 113
 payload[102:104] battery voltage / 100 = 52.98 V
-payload[104:106] unconfirmed signed temperature-like word = 30 °C
-payload[106:108] MOSFET-like temperature / 10 = 31.0 °C
+payload[104:106] BMS signed b_cur / 10 = +3.0 A into the pack
+payload[106:108] BMS signed b_temp / 10 = 31.0 °C (unconfirmed)
 payload[108:110] BMS error (`b_err`) = 0
 payload[110:112] BMS warning (`b_war`) = 0
 payload[112:114] BMS error 2 (`b_err2`) = 0
@@ -197,11 +197,22 @@ payload[162:164] environment temperature: 44 °C
 payload[164:166] tail MOSFET temperature: 38-39 °C
 ```
 
-The word at `payload[104:106]`, previously treated as `battery_temp_c`, is not
-safe as an unsigned temperature. During this capture it moved through signed
-values such as `22`, `-19`, `-4`, `-20`, `-28`, `61`, `12`, `-61`. The decoder
-now keeps it as `battery_temp_c_unconfirmed` and uses the stable tail
-cell-temperature block for normalized `temperature_c`.
+## Jupiter/HMM current correction
+
+The signed word at `payload[104:106]` moved through 22, -19, -4, -20, -28,
+61, 12 and -61 in the five-second samples above. These are deciamps, not
+temperatures. The [Jupiter command 14 field order](https://github.com/tomquist/hm2mqtt/blob/db384c104199e809b3ad71a8b8fe93b6e3a45380/src/device/jupiter.ts#L68)
+places BMS current between pack voltage and temperature. During solar charging
+with no inverter output, this word tracked the separate MPPT output current
+at offset 82, while word 100 stayed at the independently reported BMS
+version (113). With the inverter running the two currents can differ.
+
+Keep the device sign in raw BMS `b_cur`. Negate it for normalized current
+and power so that charging is negative. In the example above, 30 gives
+-3.0 A and 52.98 V × -3.0 A gives -158.94 W. The diagnostic
+`battery_temp_unconfirmed_c` now reads word 106, which can remain at
+25 °C even when the four pack sensors are much colder. Use the four
+pack sensors for measured cell temperatures.
 
 Still-undecoded words are preserved in raw output as `unknown_words` under the
 `inverter`, `mppt`, and BMS sections. The most interesting remaining blocks are:

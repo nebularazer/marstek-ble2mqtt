@@ -76,7 +76,9 @@ def test_publish_messages_with_client_publishes_configured_group_json_topics() -
     assert "source" not in messages["marstek/battery"]
     assert messages["marstek/battery"]["soc_percent"] == 46.0
     assert messages["marstek/battery"]["voltage_v"] == 52.98
-    assert messages["marstek/battery"]["power_w"] == 598.674
+    assert messages["marstek/battery"]["current_a"] == -3.0
+    assert messages["marstek/battery"]["power_w"] == -158.94
+    assert messages["marstek/battery"]["state"] == "charging"
     assert messages["marstek/pv"]["total_power_w"] == 890.1
     assert messages["marstek/pv"]["pv1_voltage_v"] == 27.7
     assert messages["marstek/pv"]["pv4_power_w"] == 233.2
@@ -163,7 +165,7 @@ def test_publish_messages_with_client_filters_detailed_groups_independently() ->
     assert messages["marstek/cells"]["pack_temp01_c"] == 31.0
     assert messages["marstek/diagnostics"]["mppt_error"] == 0
     assert messages["marstek/diagnostics"]["bms_error"] == 0
-    assert messages["marstek/diagnostics"]["battery_temp_unconfirmed_c"] == 30.0
+    assert messages["marstek/diagnostics"]["battery_temp_unconfirmed_c"] == 31.0
     assert messages["marstek/diagnostics"]["cell_flag"] == 192
     assert messages["marstek/diagnostics"]["bms_number"] == 1
     assert "battery_unconfirmed_c" not in messages["marstek/temperatures"]
