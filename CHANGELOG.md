@@ -3,6 +3,19 @@
 All notable changes to this project are generated from Conventional Commits by
 Commitizen.
 
+## v2027.1.1 (2027-01-01)
+
+### Fix
+
+- **jupiter**: correct pack current, discharge state and MOSFET temperature (#10)
+
+### Details
+
+- [PR 10](https://github.com/nebularazer/marstek-ble2mqtt/pull/10): fix(jupiter): correct pack current, discharge state and MOSFET temperature
+  - Correct Jupiter/HMM battery current, power and state. Previous versions could report constant discharge by reading firmware version as current. Negative current indicates charging and positive current indicates discharge.
+  - Read MOSFET temperature from the dedicated sensor. Both MOSFET fields now agree.
+  - Under nonzero inverter output, zero placeholders for AC current and power factor are omitted independently. Consumers should allow either field to be absent.
+
 ## v2026.5.27.1 (2026-05-27)
 
 ### Feat
