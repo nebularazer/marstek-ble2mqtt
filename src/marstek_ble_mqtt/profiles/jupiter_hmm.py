@@ -152,7 +152,7 @@ def _decode_venus_bms_reference(payload: bytes) -> dict[str, Any]:
 
 
 def _decode_hmm_bms_experimental(payload: bytes) -> dict[str, Any] | None:
-    if len(payload) < 156:
+    if len(payload) < 166:
         return None
 
     cell_voltages = [_u16(payload, 122 + index * 2) / 1000.0 for index in range(16)]
@@ -160,20 +160,34 @@ def _decode_hmm_bms_experimental(payload: bytes) -> dict[str, Any] | None:
     if len(plausible_cells) < 12:
         return None
 
-    battery_voltage_v = _u16(payload, 102) / 100.0
-    battery_current_a = _i16(payload, 100) / 10.0
     pv_strings = [_decode_hmm_mppt_pv(payload, 40 + index * 6) for index in range(4)]
     cell_temperatures_c = [_i16(payload, 154 + index * 2) for index in range(4)]
     raw_field_values = _decode_raw_field_values(payload)
+    bms = raw_field_values["bms"]
+    battery_voltage_v = bms["b_vol"] / 100.0
+    # Jupiter reports positive deciamps into the pack. Our normalized
+    # current and DC power are positive when the pack supplies the inverter.
+    battery_current_a = -bms["b_cur"] / 10.0
+    mosfet_temp_c = float(bms["mos_t"])
+    grid = raw_field_values["inverter"]
+    # Some Jupiter firmware leaves AC current and power factor at zero
+    # even under load. Preserve the raw words, but do not claim a measurement.
+    grid_current = grid["g_cur"] / 10.0
+    grid_pf = grid["g_pf"]
+    if grid["g_power"] != 0:
+        if grid_current == 0:
+            grid_current = None
+        if grid_pf == 0:
+            grid_pf = None
     return {
         "inverter": {
             "state_word": _u16(payload, 0),
             "grid_voltage_v": _u16(payload, 6) / 10.0,
-            "grid_current_a": _i16(payload, 8) / 10.0,
-            "grid_power_factor_raw": _u16(payload, 10),
+            "grid_current_a": grid_current,
+            "grid_power_factor_raw": grid_pf,
             "grid_frequency_hz": _u16(payload, 12) / 100.0,
             "battery_voltage_v": _u16(payload, 14) / 10.0,
-            "grid_power_w": float(_i16(payload, 16)),
+            "grid_power_w": float(grid["g_power"]),
             "temperature_c": _temperature_from_int16_word(payload, 18),
             "unknown_words": _word_map(payload, (20, 22, 24, 26, 28, 30)),
         },
@@ -194,8 +208,8 @@ def _decode_hmm_bms_experimental(payload: bytes) -> dict[str, Any] | None:
         "design_capacity_wh": float(_u16(payload, 98)),
         "battery_current_a": battery_current_a,
         "battery_voltage_v": battery_voltage_v,
-        "battery_temp_c_unconfirmed": _temperature_from_int16_word(payload, 104),
-        "mosfet_temp_c": _u16(payload, 106) / 10.0,
+        "battery_temp_c_unconfirmed": bms["b_temp"] / 10.0,
+        "mosfet_temp_c": mosfet_temp_c,
         "bms_error": _u16(payload, 108),
         "bms_warning": _u16(payload, 110),
         "bms_error2": _u16(payload, 112),
@@ -211,7 +225,7 @@ def _decode_hmm_bms_experimental(payload: bytes) -> dict[str, Any] | None:
         "cell_temperatures_c": cell_temperatures_c,
         "cell_temperature_avg_c": sum(cell_temperatures_c) / len(cell_temperatures_c),
         "environment_temp_c": _temperature_from_int16_word(payload, 162),
-        "tail_mosfet_temp_c": _temperature_from_int16_word(payload, 164),
+        "tail_mosfet_temp_c": mosfet_temp_c,
         "battery_power_w_experimental": battery_voltage_v * battery_current_a,
         "raw_field_values": raw_field_values,
         "note": (
@@ -363,9 +377,10 @@ def _decode_raw_field_values(payload: bytes) -> dict[str, Any]:
             "soc": _u16(payload, 94),
             "soh": _u16(payload, 96),
             "b_cap": _u16(payload, 98),
-            "b_cur": _i16(payload, 100),
+            "bms_version": _u16(payload, 100),
             "b_vol": _u16(payload, 102),
-            "b_temp": _i16(payload, 104),
+            "b_cur": _i16(payload, 104),
+            "b_temp": _i16(payload, 106),
             "b_err": _u16(payload, 108),
             "b_war": _u16(payload, 110),
             "b_err2": _u16(payload, 112),
