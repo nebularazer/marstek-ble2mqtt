@@ -64,7 +64,7 @@ def _build_bms_data_frame() -> str:
     _u16(payload, 100, 113)
     _u16(payload, 102, 5298)
     _i16(payload, 104, 30)
-    _i16(payload, 106, 310)
+    _i16(payload, 106, 250)
     _u16(payload, 108, 0)
     _u16(payload, 110, 0)
     _u16(payload, 112, 0)
@@ -160,7 +160,7 @@ def test_decode_bms_frame_uses_experimental_hmm_offsets() -> None:
     assert telemetry.temperatures.mppt_c == 46.0
     assert telemetry.temperatures.cell_average_c == 30.5
     assert telemetry.temperatures.environment_c == 38.0
-    assert telemetry.temperatures.tail_mosfet_c == 31.0
+    assert telemetry.temperatures.mosfet_c == telemetry.temperatures.tail_mosfet_c == 31.0
     assert not hasattr(telemetry.temperatures, "battery_unconfirmed_c")
     assert list(telemetry.cells.voltages_v[:4]) == [3.314, 3.313, 3.312, 3.315]
     assert round(telemetry.cells.voltage_delta_v or 0, 3) == 0.003
@@ -170,7 +170,7 @@ def test_decode_bms_frame_uses_experimental_hmm_offsets() -> None:
     assert telemetry.diagnostics.bms_warning == 0
     assert telemetry.diagnostics.cell_flag == 192
     assert telemetry.diagnostics.bms_number == 1
-    assert telemetry.diagnostics.battery_temp_unconfirmed_c == 31.0
+    assert telemetry.diagnostics.battery_temp_unconfirmed_c == 25.0
     assert "20" in telemetry.diagnostics.inverter_unknown_words
     assert telemetry.diagnostics.bms_unknown_words == {"120": {"u16": 1177, "i16": 1177}}
     assert hmm["mppt"]["pv"][0] == {"voltage_v": 27.7, "current_a": 8.5, "power_w": 238.3}
@@ -180,7 +180,7 @@ def test_decode_bms_frame_uses_experimental_hmm_offsets() -> None:
     assert hmm["raw_field_values"]["bms"]["bms_version"] == 113
     assert hmm["raw_field_values"]["bms"]["b_vol"] == 5298
     assert hmm["raw_field_values"]["bms"]["b_cur"] == 30
-    assert hmm["raw_field_values"]["bms"]["b_temp"] == 310
+    assert hmm["raw_field_values"]["bms"]["b_temp"] == 250
     assert hmm["raw_field_values"]["bms"]["vol0"] == 3314
     assert hmm["raw_field_values"]["bms"]["b_temp0"] == 31
     assert hmm["raw_field_values"]["bms"]["mos_t"] == 31
@@ -219,3 +219,23 @@ def test_truncated_hmm_payload_does_not_publish_partial_battery_data() -> None:
     assert telemetry.battery.current_a is None
     assert telemetry.battery.power_w is None
     assert telemetry.battery.state is None
+
+
+@pytest.mark.parametrize(
+    ("watts", "deciamps", "pf", "expected_a", "expected_pf"),
+    [(0, 0, 0, 0.0, 0), (796, 0, 0, None, None), (600, 25, 99, 2.5, 99)],
+)
+def test_inverter_preserves_raw_words_and_skips_zero_placeholders_under_load(
+    watts: int, deciamps: int, pf: int, expected_a: float | None, expected_pf: int | None
+) -> None:
+    payload = bytearray(decode_frame(bytes.fromhex(BMS_DATA_FRAME)).payload)
+    _i16(payload, 8, deciamps)
+    _u16(payload, 10, pf)
+    _i16(payload, 16, watts)
+    telemetry = decode_telemetry_frame(build_command_frame(0x14, payload))
+    assert telemetry.inverter.current_a == expected_a
+    assert telemetry.inverter.power_factor_raw == expected_pf
+    assert telemetry.inverter.power_w == watts
+    raw = telemetry.raw["hmm_bms_v1_experimental"]["raw_field_values"]["inverter"]
+    assert raw["g_cur"] == deciamps
+    assert raw["g_pf"] == pf

@@ -212,7 +212,13 @@ and power so that charging is negative. In the example above, 30 gives
 -3.0 A and 52.98 V × -3.0 A gives -158.94 W. The diagnostic
 `battery_temp_unconfirmed_c` now reads word 106, which can remain at
 25 °C even when the four pack sensors are much colder. Use the four
-pack sensors for measured cell temperatures.
+pack sensors for measured cell temperatures. Both MOSFET fields use the
+signed `mos_t` reading at offset 164, independently of word 106.
+
+Inverter current (offset 8) and power factor (offset 10) can remain zero
+even during sustained high output. For nonzero inverter power, each zero
+is treated as unavailable in normalized telemetry. Raw `g_cur` and `g_pf`
+remain unchanged. No AC current is estimated from watts and voltage.
 
 Still-undecoded words are preserved in raw output as `unknown_words` under the
 `inverter`, `mppt`, and BMS sections. The most interesting remaining blocks are:

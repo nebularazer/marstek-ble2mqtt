@@ -1,10 +1,13 @@
 import json
 from datetime import UTC, datetime
+from struct import pack_into
 
 import pytest
 
+from marstek_ble_mqtt.decoder import decode_frame
 from marstek_ble_mqtt.mqtt import MqttConfig, MqttPublisher, publish_messages_with_client
 from marstek_ble_mqtt.profiles.jupiter_hmm import decode_telemetry_frame
+from marstek_ble_mqtt.protocol import build_command_frame
 from marstek_ble_mqtt.telemetry_projection import project_telemetry_messages
 from tests.test_decoder import BMS_DATA_FRAME
 
@@ -160,12 +163,15 @@ def test_publish_messages_with_client_filters_detailed_groups_independently() ->
 
     messages = {topic: json.loads(payload) for topic, payload, _ in client.messages}
     assert messages["marstek/inverter"]["frequency_hz"] == 50.01
+    assert "current_a" not in messages["marstek/inverter"]
+    assert "power_factor_raw" not in messages["marstek/inverter"]
+    assert messages["marstek/temperatures"]["mosfet_c"] == 31.0
     assert messages["marstek/temperatures"]["environment_c"] == 38.0
     assert messages["marstek/cells"]["cell01_voltage_v"] == 3.314
     assert messages["marstek/cells"]["pack_temp01_c"] == 31.0
     assert messages["marstek/diagnostics"]["mppt_error"] == 0
     assert messages["marstek/diagnostics"]["bms_error"] == 0
-    assert messages["marstek/diagnostics"]["battery_temp_unconfirmed_c"] == 31.0
+    assert messages["marstek/diagnostics"]["battery_temp_unconfirmed_c"] == 25.0
     assert messages["marstek/diagnostics"]["cell_flag"] == 192
     assert messages["marstek/diagnostics"]["bms_number"] == 1
     assert "battery_unconfirmed_c" not in messages["marstek/temperatures"]
@@ -191,3 +197,23 @@ def test_project_messages_rejects_unknown_publish_groups() -> None:
             telemetry=decode_telemetry_frame(bytes.fromhex(BMS_DATA_FRAME)),
             publish_groups=("battery", "grid"),
         )
+
+
+def test_jupiter_discharge_reaches_mqtt_with_positive_pack_power() -> None:
+    payload = bytearray(decode_frame(bytes.fromhex(BMS_DATA_FRAME)).payload)
+    # Synthetic night-time sample, with a different MOSFET and BMS temperature.
+    payload[40:64] = bytes(24)
+    for offset, value in ((16, 795), (82, 0), (102, 5188), (104, -154), (164, 5)):
+        pack_into("<h", payload, offset, value)
+    telemetry = decode_telemetry_frame(build_command_frame(0x14, payload))
+    messages = project_telemetry_messages(
+        timestamp=telemetry.timestamp,
+        telemetry=telemetry,
+        publish_groups=("battery", "inverter", "temperatures"),
+    )
+    battery, inverter, temperatures = (json.loads(m.payload_json) for m in messages)
+    assert battery["current_a"] == 15.4
+    assert battery["power_w"] == 798.952
+    assert battery["state"] == "discharging"
+    assert inverter["power_w"] == 795
+    assert temperatures["mosfet_c"] == temperatures["tail_mosfet_c"] == 5

@@ -167,13 +167,13 @@ Example `marstek/pv` payload:
 Example `marstek/inverter` payload:
 
 ```json
-{"current_a":0.0,"frequency_hz":50.02,"inverter_battery_voltage_v":53.7,"inverter_state_word":7,"inverter_temperature_c":40.0,"power_factor_raw":0,"power_w":635.0,"ts":"2026-05-27T08:57:34.816750+00:00","voltage_v":247.4}
+{"frequency_hz":50.02,"inverter_battery_voltage_v":53.7,"inverter_state_word":7,"inverter_temperature_c":40.0,"power_w":635.0,"ts":"2026-05-27T08:57:34.816750+00:00","voltage_v":247.4}
 ```
 
 Example `marstek/temperatures` payload:
 
 ```json
-{"cell_average_c":28.0,"environment_c":34.0,"inverter_c":40.0,"mosfet_c":28.0,"mppt_c":41.0,"tail_mosfet_c":27.0,"ts":"2026-05-27T08:57:34.816750+00:00"}
+{"cell_average_c":28.0,"environment_c":34.0,"inverter_c":40.0,"mosfet_c":27.0,"mppt_c":41.0,"tail_mosfet_c":27.0,"ts":"2026-05-27T08:57:34.816750+00:00"}
 ```
 
 Example `marstek/cells` payload:
@@ -190,9 +190,10 @@ Available groups:
   warning, and temperature.
 - `inverter`: inverter/grid-side voltage, current, frequency, send-to-grid
   power-like value, power factor raw, inverter state, and inverter temperature.
+  When output power is nonzero, the bridge omits zero placeholders for
+  `current_a` and `power_factor_raw` independently.
 - `temperatures`: inverter, MPPT, cell average, environment, and MOSFET
-  (`tail_mosfet_c`). The legacy `mosfet_c` field mirrors the unconfirmed BMS
-  temperature word, which can stay at 25 °C on some firmware.
+  (`mosfet_c`). The compatibility field `tail_mosfet_c` reports the same sensor.
 - `cells`: 16 cell voltages, min/max/average/delta, and 4 pack temperature
   sensor words.
 - `diagnostics`: known scalar inverter/MPPT/BMS state, error, warning, and flag
